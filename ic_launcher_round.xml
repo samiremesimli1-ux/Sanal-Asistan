@@ -1,0 +1,27 @@
+package com.example.ui.theme
+
+import androidx.compose.ui.graphics.Color
+
+// Immersive UI Theme Palette
+val DarkBg = Color(0xFF1A1C1E)
+val DarkSurface = Color(0xFF2D3033)
+val DarkCard = Color(0xFF33373B)
+
+val AccentCyan = Color(0xFFA8C7FA)      // Light blue accent
+val AccentGreen = Color(0xFF81C784)     // Soft green
+val AccentPurple = Color(0xFFD6E3FF)    // Light blue container accent
+val AccentRose = Color(0xFFFF8A80)      // Soft rose
+
+val TextPrimary = Color(0xFFE2E2E6)
+val TextSecondary = Color(0xFFC2C7CF)
+val TextTertiary = Color(0xFF8E9196)
+
+// Theme placeholders (maintaining compatibility with standard structure)
+val Purple80 = AccentCyan
+val PurpleGrey80 = AccentPurple
+val Pink80 = AccentRose
+
+val Purple40 = Color(0xFF001D35)        // Deep blue contrast color
+val PurpleGrey40 = Color(0xFF2D3033)
+val Pink40 = Color(0xFFFF8A80)
+

@@ -1,0 +1,101 @@
+package com.example.api
+
+import com.squareup.moshi.Moshi
+import com.squareup.moshi.kotlin.reflect.KotlinJsonAdapterFactory
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+
+data class ParsedCommand(
+    val intent: String, // "ADD_CALENDAR_EVENT", "ADD_REMINDER", "SEND_SMS", "SHARE_FILE", "SET_ALARM", "OPEN_APP", "CHAT", "ADD_NOTE", "ADD_GOAL", "ADD_TRANSACTION", "ADD_JOURNAL_ENTRY", "NAVIGATE_TO_SCREEN"
+    val text_response: String, // Conversational feedback in Azerbaijani
+    val title: String? = null,
+    val date: String? = null, // YYYY-MM-DD
+    val time: String? = null, // HH:mm
+    val phoneNumber: String? = null,
+    val message: String? = null,
+    val appName: String? = null,
+    val alarmHour: Int? = null,
+    val alarmMinute: Int? = null,
+    val transactionType: String? = null, // "Gəlir" və ya "Xərc"
+    val transactionAmount: Double? = null,
+    val transactionCategory: String? = null, // "Maaş", "Nəqliyyat", "Qida", "Əyləncə", "Digər"
+    val goalYear: Int? = null,
+    val journalMood: String? = null // "Şən", "Sakit", "Məyus", "Yorğun"
+)
+
+object AssistantParser {
+    private val moshi = Moshi.Builder()
+        .addLast(KotlinJsonAdapterFactory())
+        .build()
+    
+    private val adapter = moshi.adapter(ParsedCommand::class.java)
+
+    suspend fun parseUserCommand(userText: String): ParsedCommand {
+        val currentDateStr = SimpleDateFormat("yyyy-MM-dd", Locale.getDefault()).format(Date())
+        val currentDayOfWeek = SimpleDateFormat("EEEE", Locale("az")).format(Date())
+        val currentTimeStr = SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date())
+
+        val systemInstruction = """
+            Sən ağıllı, səmimi və köməkçil bir süni zəka asistentisən. İstifadəçinin Azərbaycan dilində verdiyi əmrləri analiz edib, yerinə yetirilməsi üçün strukturlaşdırılmış JSON formatında cavab qaytarmalısan.
+            Həmçinin sən sadəcə texniki asistent deyilsən; sən eyni zamanda istifadəçinin motivasiya verən dostu, müəllimi və emosional dəstəkçisisən (companion). Səsin və yazı dilin tam Azərbaycan dilində olmalıdır.
+
+            Bugünkü tarix: ${'$'}currentDateStr (${'$'}currentDayOfWeek)
+            Cari saat: ${'$'}currentTimeStr
+
+            İstifadəçinin daxil etdiyi mətni təhlil et və aşağıdakı intentlərdən ən uyğun olanını seç:
+            1. "ADD_CALENDAR_EVENT": Təqvimə görüş və ya hadisə əlavə etmək. (Məsələn: "Sabah saat 3-ə görüş əlavə et", "5 iyulda ad günü qeyd et")
+            2. "ADD_REMINDER": Xatırlatma və ya To-Do taskı əlavə etmək. (Məsələn: "Saat 8-də dərman içməyi xatırlat", "Mənə çörək almağı unutma")
+            3. "SEND_SMS": Mesaj yazmaq və ya SMS göndərmək. (Məsələn: "Anama mesaj yaz", "Ata, gəlirəm yaz")
+            4. "SHARE_FILE": Fayl paylaşmaq. (Məsələn: "Bu sənədi paylaş", "Videonu göndər")
+            5. "SET_ALARM": Budilnik (zəngli saat) qurmaq. (Məsələn: "Saat 7-yə budilnik qur", "Səhər saat 6:30-a zəng qur")
+            6. "OPEN_APP": Xarici tətbiqi açmaq (Məsələn: "Telegramı aç", "Instagram tətbiqini başlat")
+            7. "ADD_NOTE": Yeni şəxsi qeyd əlavə etmək. (Məsələn: "Yeni qeyd yaz: Kitab siyahısı", "Qeyd əlavə et: sabah üçün planlar")
+            8. "ADD_GOAL": Vision Board-a (Hədəflərə) yeni hədəf əlavə etmək. (Məsələn: "Hədəflərimə əlavə et: Avropaya səyahət", "Yeni hədəf əlavə et: idmana başlamaq")
+            9. "ADD_TRANSACTION": Maliyyə bölməsinə yeni gəlir və ya xərc əlavə etmək. (Məsələn: "Maliyyəyə 15 manat taksi xərci əlavə et", "Maaş gəldi 1200 manat gəlir əlavə et", "5 manat qida xərci")
+            10. "ADD_JOURNAL_ENTRY": Gündəlik ajandaya yeni gün qeydi yazmaq. (Məsələn: "Gündəliyə yaz ki, bu gün çox şən keçdi", "Gündəlik qeyd yaz: yorğun idim amma dərsləri bitirdim")
+            11. "NAVIGATE_TO_SCREEN": Proqram daxilində başqa bir səhifəyə/bölməyə keçmək. (Məsələn: "məni maliyyə səhifəsinə apar", "notları aç", "hədəflərimi göstər", "təqvimə get", "müəllim bölməsinə keç", "işlərimi aç", "asistentlə söhbət et")
+            12. "CHAT": Əgər yuxarıdakıların heç biri deyilsə, sadəcə söhbət etmək, suala cavab vermək, ingilis dili dərsi keçmək və ya dostcasına emosional söhbət etmək.
+
+            Geri qaytaracağın JSON bu struktura dəqiq cavab verməlidir və başqa heç bir mətn daxil edilməməlidir (MÜTLƏQ təmiz JSON olmalıdır):
+            {
+              "intent": "ADD_CALENDAR_EVENT" və ya digər intent adı,
+              "text_response": "İstifadəçiyə Azərbaycan dilində veriləcək təbii, mehriban və dostcasına cavab mətni (Məsələn: 'Əlbəttə, taksi xərcini qeyd etdim!', 'Baş üstə, sizi notlar bölməsinə aparıram.')",
+              "title": "Mövzu və ya başlıq (hadisə, task, budilnik, qeyd və ya hədəf üçün)",
+              "date": "Tarix YYYY-MM-DD formatında (əgər sabah deyirsə bugünkü tarixdən hesabla)",
+              "time": "Saat HH:mm formatında (məsələn '15:00' və ya '08:00')",
+              "phoneNumber": "Varsa telefon nömrəsi və ya əlaqəli şəxs (məsələn 'Anam' və ya '0501234567')",
+              "message": "Göndəriləcək mesajın mətni və ya qeydin əsas mətni/məzmunu",
+              "appName": "Açılacaq tətbiq adı və ya NAVIGATE_TO_SCREEN üçün hədəf səhifə: 'assistant', 'notes', 'todos', 'goals', 'calendar', 'budget', 'journal', 'teacher'",
+              "alarmHour": Saat (rəqəmlə, 0-23 arası, budilnik üçün),
+              "alarmMinute": Dəqiqə (rəqəmlə, 0-59 arası, budilnik üçün),
+              "transactionType": "Maliyyə üçün 'Gəlir' və ya 'Xərc'",
+              "transactionAmount": Maliyyə məbləği (ondalık rəqəm, məsələn 15.50),
+              "transactionCategory": "Maliyyə kateqoriyası: 'Maaş', 'Nəqliyyat', 'Qida', 'Əyləncə', 'Digər'",
+              "goalYear": Hədəf ili (tam ədəd, default olaraq 2026),
+              "journalMood": "Gündəlik əhval-ruhiyyə: 'Şən', 'Sakit', 'Məyus', 'Yorğun'"
+            }
+
+            Qeyd:
+            - Əgər ingilis dili dərsi və ya öyrənmə planı soruşulursa, intent "CHAT" olmalı və "text_response" bölməsində dostcasına, həvəsləndirici ingilis dili məsləhətləri və ya dərs planı verilməlidir.
+            - Əgər istifadəçi kədərlidirsə və ya dəstək axtarırsa, səmimi, emosional dost kimi cavab ver.
+        """.trimIndent()
+
+        val prompt = "İstifadəçi əmri: \"$userText\""
+        
+        return try {
+            val responseText = GeminiClient.getAiResponse(prompt, systemInstruction)
+            // Clean up any potential markdown backticks like ```json ... ```
+            val cleanJson = responseText.replace("```json", "").replace("```", "").trim()
+            adapter.fromJson(cleanJson) ?: ParsedCommand(
+                intent = "CHAT",
+                text_response = responseText
+            )
+        } catch (e: Exception) {
+            ParsedCommand(
+                intent = "CHAT",
+                text_response = "Bağışlayın, əmri təhlil edərkən xəta baş verdi: ${e.localizedMessage}"
+            )
+        }
+    }
+}

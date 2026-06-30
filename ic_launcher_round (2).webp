@@ -1,0 +1,2135 @@
+package com.example.ui.screens
+
+import androidx.compose.animation.*
+import androidx.compose.animation.core.*
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.ui.unit.Dp
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.*
+import androidx.compose.material.icons.outlined.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.example.data.*
+import com.example.ui.viewmodel.AssistantViewModel
+import com.example.ui.viewmodel.ChatMessage
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import java.text.SimpleDateFormat
+import java.util.*
+
+sealed class Screen(val title: String, val icon: ImageVector) {
+    object Assistant : Screen("Asistent", Icons.Default.SmartToy)
+    object Notes : Screen("Notlar", Icons.Default.Description)
+    object Todos : Screen("İşlər", Icons.Default.CheckCircle)
+    object Goals : Screen("Hədəflər", Icons.Default.Stars)
+    object Calendar : Screen("Təqvim", Icons.Default.CalendarMonth)
+    object Budget : Screen("Maliyyə", Icons.Default.Payments)
+    object Journal : Screen("Gündəlik", Icons.Default.Book)
+    object Teacher : Screen("Müəllim", Icons.Default.School)
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun MainDashboard(viewModel: AssistantViewModel) {
+    var currentScreen by remember { mutableStateOf<Screen>(Screen.Assistant) }
+    val teacherState by viewModel.teacherState.collectAsState()
+
+    val isListening by viewModel.isAssistantListening.collectAsState()
+    val isProcessing by viewModel.isProcessingCommand.collectAsState()
+    val chatMessages by viewModel.chatMessages.collectAsState()
+
+    var showResponseOverlay by remember { mutableStateOf(false) }
+
+    // Collect Navigation Events from AI Assistant
+    LaunchedEffect(Unit) {
+        viewModel.navigateToScreenEvent.collect { screenName ->
+            val target = when (screenName.lowercase().trim()) {
+                "assistant", "asistent" -> Screen.Assistant
+                "notes", "notlar", "not" -> Screen.Notes
+                "todos", "işlər", "isler", "is" -> Screen.Todos
+                "goals", "hədəflər", "hedefler", "hedef" -> Screen.Goals
+                "calendar", "təqvim", "teqvim" -> Screen.Calendar
+                "budget", "maliyyə", "maliyye" -> Screen.Budget
+                "journal", "gündəlik", "gundelik" -> Screen.Journal
+                "teacher", "müəllim", "muellim" -> Screen.Teacher
+                else -> null
+            }
+            if (target != null) {
+                currentScreen = target
+            }
+        }
+    }
+
+    // Trigger Response Overlay when AI finishes thinking and responds
+    LaunchedEffect(isProcessing) {
+        if (!isProcessing && chatMessages.isNotEmpty()) {
+            val lastMsg = chatMessages.last()
+            if (!lastMsg.isUser && chatMessages.size > 1) {
+                showResponseOverlay = true
+            }
+        }
+    }
+
+    // Auto dismiss the response card after 6 seconds
+    LaunchedEffect(showResponseOverlay) {
+        if (showResponseOverlay) {
+            kotlinx.coroutines.delay(6000)
+            showResponseOverlay = false
+        }
+    }
+
+    Scaffold(
+        topBar = {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(MaterialTheme.colorScheme.background)
+                    .statusBarsPadding()
+                    .padding(horizontal = 24.dp, vertical = 12.dp)
+            ) {
+                if (currentScreen == Screen.Assistant) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            // Avatar
+                            Box(
+                                modifier = Modifier
+                                    .size(40.dp)
+                                    .clip(CircleShape)
+                                    .background(
+                                        Brush.linearGradient(
+                                            listOf(
+                                                Color(0xFFA8C7FA),
+                                                Color(0xFFD6E3FF)
+                                            )
+                                        )
+                                    ),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    text = "M",
+                                    color = Color(0xFF001D35),
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 18.sp
+                                )
+                            }
+                            // Greeting text
+                            Column {
+                                Text(
+                                    text = "SALAM,",
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.6f),
+                                    letterSpacing = 1.2.sp
+                                )
+                                Text(
+                                    text = "Murad Əliyev",
+                                    fontSize = 18.sp,
+                                    fontWeight = FontWeight.Medium,
+                                    color = MaterialTheme.colorScheme.onBackground
+                                )
+                            }
+                        }
+                        
+                        // Pulse circle
+                        Box(
+                            modifier = Modifier
+                                .size(40.dp)
+                                .clip(RoundedCornerShape(14.dp))
+                                .background(MaterialTheme.colorScheme.surfaceVariant),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(8.dp)
+                                    .clip(CircleShape)
+                                    .background(Color(0xFF64B5F6)) // Light blue pulse
+                            )
+                        }
+                    }
+                } else {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        Icon(
+                            imageVector = currentScreen.icon,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(28.dp)
+                        )
+                        Text(
+                            text = currentScreen.title,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 20.sp,
+                            color = MaterialTheme.colorScheme.onBackground
+                        )
+                    }
+                }
+            }
+        },
+        bottomBar = {
+            NavigationBar(
+                containerColor = MaterialTheme.colorScheme.surface,
+                tonalElevation = 8.dp
+            ) {
+                val screens = listOf(
+                    Screen.Assistant,
+                    Screen.Notes,
+                    Screen.Todos,
+                    Screen.Goals,
+                    Screen.Calendar,
+                    Screen.Budget,
+                    Screen.Journal,
+                    Screen.Teacher
+                )
+                // Filter first 5 or show elegantly. To keep it super readable on standard screens:
+                // We show standard navigation options cleanly.
+                screens.forEach { screen ->
+                    NavigationBarItem(
+                        selected = currentScreen == screen,
+                        onClick = { currentScreen = screen },
+                        icon = {
+                            Icon(
+                                imageVector = screen.icon,
+                                contentDescription = screen.title
+                            )
+                        },
+                        label = {
+                            Text(
+                                text = screen.title,
+                                fontSize = 10.sp,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        },
+                        colors = NavigationBarItemDefaults.colors(
+                            selectedIconColor = MaterialTheme.colorScheme.primary,
+                            selectedTextColor = MaterialTheme.colorScheme.primary,
+                            unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                            unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    )
+                }
+            }
+        },
+        containerColor = MaterialTheme.colorScheme.background
+    ) { innerPadding ->
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(innerPadding)
+        ) {
+            // Main content based on selected screen
+            AnimatedContent(
+                targetState = currentScreen,
+                transitionSpec = {
+                    fadeIn(animationSpec = spring()) togetherWith fadeOut(animationSpec = spring())
+                },
+                label = "ScreenTransition"
+            ) { screen ->
+                when (screen) {
+                    Screen.Assistant -> AssistantScreen(viewModel, onNavigateToScreen = { currentScreen = it })
+                    Screen.Notes -> NotesScreen(viewModel)
+                    Screen.Todos -> TodosScreen(viewModel)
+                    Screen.Goals -> VisionBoardScreen(viewModel)
+                    Screen.Calendar -> CalendarScreen(viewModel)
+                    Screen.Budget -> BudgetScreen(viewModel)
+                    Screen.Journal -> JournalScreen(viewModel)
+                    Screen.Teacher -> TeacherScreen(viewModel)
+                }
+            }
+
+            // Universal Teacher Prompt Dialog Overlay
+            if (teacherState.isLessonPromptVisible) {
+                AlertDialog(
+                    onDismissRequest = { viewModel.dismissLessonPrompt() },
+                    title = {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(Icons.Default.School, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text("İngilis Dili Dərsi")
+                        }
+                    },
+                    text = {
+                        Text("Dərs vaxtıdır! İngilis dili dərsinə başlamaq istəyirsən?")
+                    },
+                    confirmButton = {
+                        Button(
+                            onClick = {
+                                viewModel.dismissLessonPrompt()
+                                currentScreen = Screen.Teacher
+                            }
+                        ) {
+                            Text("Başla")
+                        }
+                    },
+                    dismissButton = {
+                        Row {
+                            TextButton(onClick = { viewModel.snoozeLesson() }) {
+                                Text("30 dəq təxirə sal")
+                            }
+                            Spacer(modifier = Modifier.width(4.dp))
+                            TextButton(onClick = { viewModel.dismissLessonPrompt() }) {
+                                Text("Bağla")
+                            }
+                        }
+                    }
+                )
+            }
+
+            // -------------------------------------------------------------
+            // Floating AI Voice Orb (Visible on all screens except Assistant)
+            // -------------------------------------------------------------
+            if (currentScreen != Screen.Assistant && !isListening && !isProcessing && !showResponseOverlay) {
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.BottomEnd)
+                        .padding(bottom = 16.dp, end = 16.dp)
+                ) {
+                    FloatingActionButton(
+                        onClick = { viewModel.startVoiceListening() },
+                        containerColor = Color.Transparent,
+                        elevation = FloatingActionButtonDefaults.elevation(defaultElevation = 8.dp),
+                        modifier = Modifier
+                            .size(64.dp)
+                            .shadow(12.dp, CircleShape)
+                            .clip(CircleShape)
+                            .background(
+                                Brush.linearGradient(
+                                    listOf(
+                                        Color(0xFF64B5F6),
+                                        Color(0xFF7B1FA2)
+                                    )
+                                )
+                            )
+                            .testTag("floating_ai_mic_orb")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Mic,
+                            contentDescription = "AI Səsli Köməkçi",
+                            tint = Color.White,
+                            modifier = Modifier.size(32.dp)
+                        )
+                    }
+                }
+            }
+
+            // -------------------------------------------------------------
+            // Universal Glowing AI Assistant Voice Overlay (All Screens!)
+            // -------------------------------------------------------------
+            if (isListening || isProcessing || showResponseOverlay) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(Color.Black.copy(alpha = 0.5f))
+                        .clickable { 
+                            if (isListening) {
+                                viewModel.stopVoiceListening()
+                            }
+                            showResponseOverlay = false
+                        },
+                    contentAlignment = Alignment.BottomCenter
+                ) {
+                    Card(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(16.dp)
+                            .shadow(24.dp, RoundedCornerShape(28.dp))
+                            .border(
+                                BorderStroke(
+                                    2.dp,
+                                    Brush.linearGradient(
+                                        listOf(
+                                            Color(0xFFA8C7FA),
+                                            Color(0xFFC58AF9)
+                                        )
+                                    )
+                                ),
+                                RoundedCornerShape(28.dp)
+                            )
+                            .clickable(enabled = false) {}, // prevent click-through
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
+                        shape = RoundedCornerShape(28.dp)
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(24.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.Center
+                        ) {
+                            // Header
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.SmartToy,
+                                        contentDescription = null,
+                                        tint = Color(0xFFA8C7FA),
+                                        modifier = Modifier.size(24.dp)
+                                    )
+                                    Text(
+                                        text = "AI SƏSLİ ASİSTENT",
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.8f),
+                                        letterSpacing = 1.5.sp
+                                    )
+                                }
+                                IconButton(
+                                    onClick = {
+                                        if (isListening) viewModel.stopVoiceListening()
+                                        showResponseOverlay = false
+                                    }
+                                ) {
+                                    Icon(Icons.Default.Close, contentDescription = "Bağla", tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                                }
+                            }
+
+                            Spacer(modifier = Modifier.height(16.dp))
+
+                            // Dynamic Status Body
+                            if (isListening) {
+                                Text(
+                                    text = "Sizi dinləyirəm, buyurun...",
+                                    fontSize = 18.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    textAlign = TextAlign.Center
+                                )
+                                Spacer(modifier = Modifier.height(16.dp))
+                                VoiceWaveformAnimation()
+                            } else if (isProcessing) {
+                                Text(
+                                    text = "Səs təhlil edilir və süni zəka düşünür...",
+                                    fontSize = 16.sp,
+                                    fontWeight = FontWeight.Medium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.8f),
+                                    textAlign = TextAlign.Center
+                                )
+                                Spacer(modifier = Modifier.height(20.dp))
+                                CircularProgressIndicator(
+                                    color = Color(0xFFA8C7FA),
+                                    modifier = Modifier.size(48.dp)
+                                )
+                            } else if (showResponseOverlay) {
+                                val lastAssistantMsg = chatMessages.lastOrNull { !it.isUser }?.text ?: ""
+                                Text(
+                                    text = lastAssistantMsg,
+                                    fontSize = 16.sp,
+                                    fontWeight = FontWeight.Medium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    textAlign = TextAlign.Center,
+                                    modifier = Modifier
+                                        .heightIn(max = 120.dp)
+                                        .verticalScroll(rememberScrollState())
+                                )
+                                Spacer(modifier = Modifier.height(16.dp))
+                                Row(
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.VolumeUp,
+                                        contentDescription = "Səsli oxunur",
+                                        tint = Color(0xFFA8C7FA),
+                                        modifier = Modifier.size(20.dp)
+                                    )
+                                    Text(
+                                        text = "Cavab səsləndirilir...",
+                                        fontSize = 12.sp,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f)
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun VoiceWaveformAnimation() {
+    val infiniteTransition = rememberInfiniteTransition(label = "Waveform")
+    Row(
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier.padding(12.dp)
+    ) {
+        val heights = listOf(15.dp, 35.dp, 50.dp, 25.dp, 40.dp, 20.dp, 45.dp)
+        heights.forEachIndexed { index, baseHeight ->
+            val animHeight by infiniteTransition.animateValue(
+                initialValue = baseHeight / 3,
+                targetValue = baseHeight,
+                typeConverter = androidx.compose.ui.unit.Dp.VectorConverter,
+                animationSpec = infiniteRepeatable(
+                    animation = tween(durationMillis = 400 + index * 80, easing = androidx.compose.animation.core.FastOutSlowInEasing),
+                    repeatMode = RepeatMode.Reverse
+                ),
+                label = "WaveBar_$index"
+            )
+            Box(
+                modifier = Modifier
+                    .width(4.dp)
+                    .height(animHeight)
+                    .clip(RoundedCornerShape(2.dp))
+                    .background(
+                        Brush.verticalGradient(
+                            listOf(
+                                Color(0xFF64B5F6),
+                                Color(0xFF7B1FA2)
+                            )
+                        )
+                    )
+            )
+        }
+    }
+}
+
+// ==========================================
+// 1. ASSISTANT SCREEN (SÜNİ ZƏKA ASSİSTENTİ)
+// ==========================================
+@Composable
+fun AssistantScreen(viewModel: AssistantViewModel, onNavigateToScreen: (Screen) -> Unit) {
+    val chatMessages by viewModel.chatMessages.collectAsState()
+    val isListening by viewModel.isAssistantListening.collectAsState()
+    val isProcessing by viewModel.isProcessingCommand.collectAsState()
+    val error by viewModel.assistantError.collectAsState()
+
+    // Dashboard dynamic data
+    val todos by viewModel.allTodos.collectAsState()
+    val goals by viewModel.currentGoals.collectAsState()
+    val notes by viewModel.allNotes.collectAsState()
+    val income by viewModel.totalIncome.collectAsState()
+    val expense by viewModel.totalExpense.collectAsState()
+    val balance = income - expense
+
+    var textInput by remember { mutableStateOf("") }
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(horizontal = 16.dp, vertical = 8.dp)
+    ) {
+        // Chat messages log + Dashboard Widgets
+        LazyColumn(
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            // 1. AI Suggestion Card (Immersive Blue Card)
+            item {
+                Card(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .shadow(4.dp, RoundedCornerShape(32.dp)),
+                    colors = CardDefaults.cardColors(containerColor = Color(0xFFD6E3FF)),
+                    shape = RoundedCornerShape(32.dp)
+                ) {
+                    Column(
+                        modifier = Modifier.padding(20.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.SmartToy,
+                                contentDescription = null,
+                                tint = Color(0xFF001D35),
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Text(
+                                text = "AI ASSİSTENT • İNDİ",
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = Color(0xFF001D35).copy(alpha = 0.8f),
+                                letterSpacing = 1.sp
+                            )
+                        }
+                        Text(
+                            text = "\"Görürəm ki, bu gün 3 hədəfə çox yaxınsan. İngilis dili dərsinə başlamaq istəyirsən, yoxsa saat 15:00-a keçirək?\"",
+                            fontSize = 16.sp,
+                            fontWeight = FontWeight.Medium,
+                            color = Color(0xFF001D35),
+                            lineHeight = 22.sp
+                        )
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Button(
+                                onClick = { onNavigateToScreen(Screen.Teacher) },
+                                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF001D35)),
+                                shape = RoundedCornerShape(20.dp),
+                                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp)
+                            ) {
+                                Text("İndi başla", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                            }
+                            Button(
+                                onClick = { viewModel.snoozeLesson() },
+                                colors = ButtonDefaults.buttonColors(containerColor = Color.White.copy(alpha = 0.4f)),
+                                shape = RoundedCornerShape(20.dp),
+                                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp)
+                            ) {
+                                Text("Təxirə sal", color = Color(0xFF001D35), fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                            }
+                        }
+                    }
+                }
+            }
+
+            // 2. Grid Section (Progress & Vision Board side-by-side)
+            item {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    // Daily Progress Widget (Left)
+                    Card(
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(180.dp)
+                            .border(BorderStroke(1.dp, Color.White.copy(alpha = 0.05f)), RoundedCornerShape(28.dp)),
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
+                        shape = RoundedCornerShape(28.dp)
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(16.dp),
+                            verticalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Text(
+                                text = "GÜNDƏLİK İŞLƏR",
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
+                                letterSpacing = 1.sp
+                            )
+                            
+                            val totalCount = todos.size
+                            val completedCount = todos.count { it.isCompleted }
+                            val progress = if (totalCount > 0) completedCount.toFloat() / totalCount else 0f
+                            
+                            Box(
+                                modifier = Modifier
+                                    .size(64.dp)
+                                    .align(Alignment.CenterHorizontally),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                CircularProgressIndicator(
+                                    progress = progress,
+                                    modifier = Modifier.fillMaxSize(),
+                                    color = Color(0xFFA8C7FA),
+                                    trackColor = Color.White.copy(alpha = 0.05f),
+                                    strokeWidth = 6.dp
+                                )
+                                Text(
+                                    text = "${(progress * 100).toInt()}%",
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                            
+                            Text(
+                                text = if (totalCount > 0) "$totalCount işdən $completedCount-i tamamlanıb" else "Heç bir iş yoxdur",
+                                fontSize = 11.sp,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.8f),
+                                textAlign = TextAlign.Center,
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                        }
+                    }
+
+                    // Vision Board Preview (Right)
+                    Card(
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(180.dp)
+                            .border(BorderStroke(1.dp, Color.White.copy(alpha = 0.05f)), RoundedCornerShape(28.dp)),
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
+                        shape = RoundedCornerShape(28.dp)
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(16.dp),
+                            verticalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Text(
+                                text = "VISION BOARD",
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
+                                letterSpacing = 1.sp
+                            )
+                            
+                            // Stacked icons of first 3 goals
+                            Row(
+                                modifier = Modifier.align(Alignment.CenterHorizontally),
+                                horizontalArrangement = Arrangement.spacedBy((-8).dp)
+                            ) {
+                                if (goals.isEmpty()) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(40.dp)
+                                            .clip(CircleShape)
+                                            .background(Color.White.copy(alpha = 0.05f)),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Default.Stars,
+                                            contentDescription = null,
+                                            tint = Color(0xFFA8C7FA),
+                                            modifier = Modifier.size(24.dp)
+                                        )
+                                    }
+                                } else {
+                                    goals.take(3).forEach { goal ->
+                                        val presetIcon = when (goal.imageUrl) {
+                                            "home_asset" -> Icons.Default.Home
+                                            "car_asset" -> Icons.Default.DirectionsCar
+                                            "education_asset" -> Icons.Default.School
+                                            "fitness_asset" -> Icons.Default.FitnessCenter
+                                            else -> Icons.Default.Flight
+                                        }
+                                        Box(
+                                            modifier = Modifier
+                                                .size(36.dp)
+                                                .clip(CircleShape)
+                                                .background(Color(0xFF33373B))
+                                                .border(2.dp, Color(0xFF2D3033), CircleShape),
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            Icon(
+                                                imageVector = presetIcon,
+                                                contentDescription = null,
+                                                modifier = Modifier.size(16.dp),
+                                                tint = Color(0xFFA8C7FA)
+                                            )
+                                        }
+                                    }
+                                    if (goals.size > 3) {
+                                        Box(
+                                            modifier = Modifier
+                                                .size(36.dp)
+                                                .clip(CircleShape)
+                                                .background(Color.White.copy(alpha = 0.1f))
+                                                .border(2.dp, Color(0xFF2D3033), CircleShape),
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            Text(
+                                                text = "+${goals.size - 3}",
+                                                fontSize = 11.sp,
+                                                fontWeight = FontWeight.Bold,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                            
+                            Text(
+                                text = if (goals.isNotEmpty()) "Yeni hədəf: ${goals.first().title}" else "Hələ ki hədəf yoxdur",
+                                fontSize = 11.sp,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.8f),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                textAlign = TextAlign.Center,
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                        }
+                    }
+                }
+            }
+
+            // 3. Quick Links Section (Budget & Notes metrics)
+            item {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    // Budget Card
+                    Card(
+                        modifier = Modifier
+                            .width(180.dp)
+                            .clickable { onNavigateToScreen(Screen.Budget) },
+                        colors = CardDefaults.cardColors(containerColor = Color(0xFF33373B)),
+                        shape = RoundedCornerShape(16.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(36.dp)
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .background(Color(0xFF2E7D32).copy(alpha = 0.2f)),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text("₼", color = Color(0xFF81C784), fontWeight = FontWeight.Bold, fontSize = 16.sp)
+                            }
+                            Column {
+                                Text(
+                                    text = "MALIYYƏ",
+                                    fontSize = 10.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f),
+                                    letterSpacing = 1.sp
+                                )
+                                Text(
+                                    text = "${String.format(Locale.US, "%.2f", balance)} ₼",
+                                    fontSize = 14.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                    }
+
+                    // Notes Card
+                    Card(
+                        modifier = Modifier
+                            .width(180.dp)
+                            .clickable { onNavigateToScreen(Screen.Notes) },
+                        colors = CardDefaults.cardColors(containerColor = Color(0xFF33373B)),
+                        shape = RoundedCornerShape(16.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(36.dp)
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .background(Color(0xFF7B1FA2).copy(alpha = 0.2f)),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text("✎", color = Color(0xFFA8C7FA), fontWeight = FontWeight.Bold, fontSize = 16.sp)
+                            }
+                            Column {
+                                Text(
+                                    text = "QEYDLƏR",
+                                    fontSize = 10.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f),
+                                    letterSpacing = 1.sp
+                                )
+                                Text(
+                                    text = "${notes.size} qeyd",
+                                    fontSize = 14.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            // 4. Journal Card (Gündəlik)
+            item {
+                Card(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { onNavigateToScreen(Screen.Journal) }
+                        .border(BorderStroke(1.dp, Color.White.copy(alpha = 0.05f)), RoundedCornerShape(32.dp)),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
+                    shape = RoundedCornerShape(32.dp)
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(20.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(16.dp)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(48.dp)
+                                    .clip(CircleShape)
+                                    .background(Color.White.copy(alpha = 0.05f)),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Book,
+                                    contentDescription = null,
+                                    tint = Color(0xFFA8C7FA),
+                                    modifier = Modifier.size(24.dp)
+                                )
+                            }
+                            Column {
+                                Text(
+                                    text = "Günlük Ajanda",
+                                    fontSize = 16.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                                Text(
+                                    text = "Bugün üçün bir qeyd yaz...",
+                                    fontSize = 12.sp,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f)
+                                )
+                            }
+                        }
+                        Box(
+                            modifier = Modifier
+                                .size(36.dp)
+                                .clip(CircleShape)
+                                .background(Color(0xFFA8C7FA)),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Add,
+                                contentDescription = "Əlavə et",
+                                tint = Color(0xFF001D35),
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
+                    }
+                }
+            }
+
+            // Chat Section Splitter
+            item {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 16.dp, bottom = 4.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "ASİSTENT SÖHBƏTİ",
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f),
+                        letterSpacing = 1.sp
+                    )
+                    if (chatMessages.size > 1) {
+                        TextButton(
+                            onClick = { viewModel.clearChatHistory() },
+                            contentPadding = PaddingValues(0.dp)
+                        ) {
+                            Text("Sıfırla", fontSize = 11.sp, color = MaterialTheme.colorScheme.primary)
+                        }
+                    }
+                }
+            }
+
+            // Chat Bubbles log
+            items(chatMessages) { message ->
+                ChatBubble(message)
+            }
+        }
+
+        if (error != null) {
+            Text(
+                text = error ?: "",
+                color = MaterialTheme.colorScheme.error,
+                fontSize = 12.sp,
+                modifier = Modifier
+                    .padding(vertical = 4.dp)
+                    .fillMaxWidth(),
+                textAlign = TextAlign.Center
+            )
+        }
+
+        Spacer(modifier = Modifier.height(12.dp))
+
+        // Input controls (Immersive UI input bar style)
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(bottom = 8.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            // Microphone Button
+            val micBgColor = if (isListening) MaterialTheme.colorScheme.primary else Color(0xFFA8C7FA)
+            val micIconColor = if (isListening) MaterialTheme.colorScheme.onPrimary else Color(0xFF001D35)
+
+            Box(
+                modifier = Modifier
+                    .size(52.dp)
+                    .clip(CircleShape)
+                    .background(micBgColor)
+                    .clickable {
+                        if (isListening) {
+                            viewModel.stopVoiceListening()
+                        } else {
+                            viewModel.startVoiceListening()
+                        }
+                    }
+                    .testTag("voice_button"),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = if (isListening) Icons.Default.MicOff else Icons.Default.Mic,
+                    contentDescription = "Səsli Danış",
+                    tint = micIconColor,
+                    modifier = Modifier.size(24.dp)
+                )
+            }
+
+            Spacer(modifier = Modifier.width(12.dp))
+
+            // Text input container with nested send action
+            TextField(
+                value = textInput,
+                onValueChange = { textInput = it },
+                placeholder = {
+                    Text(
+                        text = if (isListening) "Səni dinləyirəm, Murad..." else "Azərbaycan dilində əmr daxil edin...",
+                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
+                        fontSize = 14.sp
+                    )
+                },
+                modifier = Modifier
+                    .weight(1f)
+                    .testTag("assistant_input")
+                    .clip(RoundedCornerShape(28.dp)),
+                colors = TextFieldDefaults.colors(
+                    focusedIndicatorColor = Color.Transparent,
+                    unfocusedIndicatorColor = Color.Transparent,
+                    focusedContainerColor = MaterialTheme.colorScheme.surfaceVariant,
+                    unfocusedContainerColor = MaterialTheme.colorScheme.surfaceVariant
+                ),
+                maxLines = 3,
+                trailingIcon = {
+                    if (isProcessing) {
+                        CircularProgressIndicator(modifier = Modifier.size(24.dp), color = Color(0xFFA8C7FA))
+                    } else {
+                        IconButton(
+                            onClick = {
+                                if (textInput.isNotBlank()) {
+                                    viewModel.sendMessage(textInput)
+                                    textInput = ""
+                                }
+                            },
+                            modifier = Modifier.testTag("send_button")
+                        ) {
+                            Icon(Icons.Default.Send, contentDescription = "Göndər", tint = Color(0xFFA8C7FA))
+                        }
+                    }
+                }
+            )
+        }
+    }
+}
+
+@Composable
+fun ChatBubble(message: ChatMessage) {
+    val bubbleBg = if (message.isUser) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant
+    val textColor = if (message.isUser) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface
+    val alignment = if (message.isUser) Alignment.End else Alignment.Start
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 4.dp),
+        horizontalAlignment = alignment
+    ) {
+        Box(
+            modifier = Modifier
+                .clip(
+                    RoundedCornerShape(
+                        topStart = 16.dp,
+                        topEnd = 16.dp,
+                        bottomStart = if (message.isUser) 16.dp else 0.dp,
+                        bottomEnd = if (message.isUser) 0.dp else 16.dp
+                    )
+                )
+                .background(bubbleBg)
+                .padding(14.dp)
+                .widthIn(max = 280.dp)
+        ) {
+            Text(
+                text = message.text,
+                color = textColor,
+                fontSize = 15.sp,
+                lineHeight = 20.sp
+            )
+        }
+    }
+}
+
+// ==========================================
+// 2. NOTES SCREEN (NOTLAR BÖLMƏSİ)
+// ==========================================
+@Composable
+fun NotesScreen(viewModel: AssistantViewModel) {
+    val notes by viewModel.allNotes.collectAsState()
+    var showAddDialog by remember { mutableStateOf(false) }
+    var noteTitle by remember { mutableStateOf("") }
+    var noteContent by remember { mutableStateOf("") }
+
+    Box(modifier = Modifier.fillMaxSize()) {
+        if (notes.isEmpty()) {
+            Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Icon(
+                        Icons.Outlined.Description,
+                        contentDescription = null,
+                        modifier = Modifier.size(72.dp),
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f)
+                    )
+                    Spacer(modifier = Modifier.height(12.dp))
+                    Text("Hələ ki heç bir qeyd yoxdur.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+        } else {
+            LazyColumn(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(16.dp)
+            ) {
+                items(notes) { note ->
+                    Card(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 6.dp)
+                            .shadow(2.dp, RoundedCornerShape(12.dp)),
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
+                    ) {
+                        Column(modifier = Modifier.padding(16.dp)) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = note.title,
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 18.sp,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                                IconButton(onClick = { viewModel.deleteNote(note) }) {
+                                    Icon(Icons.Default.Delete, contentDescription = "Sil", tint = MaterialTheme.colorScheme.error)
+                                }
+                            }
+                            Spacer(modifier = Modifier.height(4.dp))
+                            Text(
+                                text = note.content,
+                                fontSize = 14.sp,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.8f)
+                            )
+                            Spacer(modifier = Modifier.height(8.dp))
+                            val dateStr = SimpleDateFormat("dd MMM yyyy, HH:mm", Locale("az")).format(Date(note.createdAt))
+                            Text(
+                                text = dateStr,
+                                fontSize = 11.sp,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f)
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        FloatingActionButton(
+            onClick = { showAddDialog = true },
+            modifier = Modifier
+                .align(Alignment.BottomEnd)
+                .padding(24.dp)
+                .testTag("add_note_fab"),
+            containerColor = MaterialTheme.colorScheme.primary
+        ) {
+            Icon(Icons.Default.Add, contentDescription = "Yeni Qeyd", tint = MaterialTheme.colorScheme.onPrimary)
+        }
+
+        if (showAddDialog) {
+            AlertDialog(
+                onDismissRequest = { showAddDialog = false },
+                title = { Text("Yeni Qeyd Əlavə Et") },
+                text = {
+                    Column {
+                        OutlinedTextField(
+                            value = noteTitle,
+                            onValueChange = { noteTitle = it },
+                            label = { Text("Başlıq") },
+                            modifier = Modifier.fillMaxWidth().testTag("note_title_input")
+                        )
+                        Spacer(modifier = Modifier.height(8.dp))
+                        OutlinedTextField(
+                            value = noteContent,
+                            onValueChange = { noteContent = it },
+                            label = { Text("Məzmun") },
+                            modifier = Modifier.fillMaxWidth().height(120.dp).testTag("note_content_input")
+                        )
+                    }
+                },
+                confirmButton = {
+                    Button(
+                        onClick = {
+                            if (noteTitle.isNotBlank() && noteContent.isNotBlank()) {
+                                viewModel.addNote(noteTitle, noteContent)
+                                noteTitle = ""
+                                noteContent = ""
+                                showAddDialog = false
+                            }
+                        },
+                        modifier = Modifier.testTag("save_note_button")
+                    ) {
+                        Text("Yadda saxla")
+                    }
+                },
+                dismissButton = {
+                    TextButton(onClick = { showAddDialog = false }) {
+                        Text("Ləğv et")
+                    }
+                }
+            )
+        }
+    }
+}
+
+// ==========================================
+// 3. TO-DO LIST SCREEN (YAPILACAQ İŞLƏR)
+// ==========================================
+@OptIn(ExperimentalAnimationApi::class)
+@Composable
+fun TodosScreen(viewModel: AssistantViewModel) {
+    val todos by viewModel.allTodos.collectAsState()
+    var showAddDialog by remember { mutableStateOf(false) }
+    var todoTitle by remember { mutableStateOf("") }
+    var todoDate by remember { mutableStateOf("") }
+    var todoTime by remember { mutableStateOf("") }
+    var priority by remember { mutableStateOf("Orta") }
+
+    val completedCount = todos.count { it.isCompleted }
+    val progress = if (todos.isNotEmpty()) completedCount.toFloat() / todos.size else 0f
+
+    Box(modifier = Modifier.fillMaxSize()) {
+        Column(modifier = Modifier.fillMaxSize().padding(16.dp)) {
+            // Header stats
+            Card(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(bottom = 16.dp),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer)
+            ) {
+                Column(modifier = Modifier.padding(16.dp)) {
+                    Text(
+                        text = "Gündəlik Tapşırıqlar",
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 20.sp,
+                        color = MaterialTheme.colorScheme.onPrimaryContainer
+                    )
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Text("Tamamlanan: $completedCount / ${todos.size}", fontSize = 14.sp)
+                        Text("${(progress * 100).toInt()}%", fontWeight = FontWeight.Bold)
+                    }
+                    Spacer(modifier = Modifier.height(6.dp))
+                    LinearProgressIndicator(
+                        progress = progress,
+                        modifier = Modifier.fillMaxWidth().height(8.dp).clip(RoundedCornerShape(4.dp)),
+                        color = MaterialTheme.colorScheme.primary,
+                        trackColor = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.2f)
+                    )
+                }
+            }
+
+            if (todos.isEmpty()) {
+                Box(modifier = Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+                    Text("Hələ ki tapşırıq əlavə edilməyib.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            } else {
+                LazyColumn(modifier = Modifier.weight(1f)) {
+                    items(todos) { todo ->
+                        val priorityColor = when (todo.priority) {
+                            "Yüksək" -> MaterialTheme.colorScheme.error
+                            "Orta" -> MaterialTheme.colorScheme.primary
+                            else -> MaterialTheme.colorScheme.tertiary
+                        }
+
+                        AnimatedVisibility(
+                            visible = true,
+                            enter = slideInHorizontally() + fadeIn(),
+                            exit = slideOutHorizontally() + fadeOut()
+                        ) {
+                            Card(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(vertical = 4.dp),
+                                colors = CardDefaults.cardColors(
+                                    containerColor = if (todo.isCompleted) MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f) 
+                                                     else MaterialTheme.colorScheme.surfaceVariant
+                                )
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(12.dp).fillMaxWidth(),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Checkbox(
+                                        checked = todo.isCompleted,
+                                        onCheckedChange = { viewModel.toggleTodoCompletion(todo) },
+                                        modifier = Modifier.testTag("todo_checkbox_${todo.id}")
+                                    )
+                                    Spacer(modifier = Modifier.width(8.dp))
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = todo.title,
+                                            fontWeight = FontWeight.Bold,
+                                            fontSize = 16.sp,
+                                            color = if (todo.isCompleted) MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f) 
+                                                    else MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                        Row(verticalAlignment = Alignment.CenterVertically) {
+                                            Icon(Icons.Default.AccessTime, contentDescription = null, modifier = Modifier.size(14.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f))
+                                            Spacer(modifier = Modifier.width(4.dp))
+                                            Text("${todo.dueDate} saat ${todo.dueTime}", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f))
+                                            Spacer(modifier = Modifier.width(8.dp))
+                                            Box(
+                                                modifier = Modifier
+                                                    .clip(RoundedCornerShape(4.dp))
+                                                    .background(priorityColor.copy(alpha = 0.2f))
+                                                    .padding(horizontal = 6.dp, vertical = 2.dp)
+                                            ) {
+                                                Text(todo.priority, fontSize = 10.sp, color = priorityColor, fontWeight = FontWeight.Bold)
+                                            }
+                                        }
+                                    }
+                                    IconButton(onClick = { viewModel.deleteTodo(todo) }) {
+                                        Icon(Icons.Default.Delete, contentDescription = "Sil", tint = MaterialTheme.colorScheme.error)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        FloatingActionButton(
+            onClick = { showAddDialog = true },
+            modifier = Modifier
+                .align(Alignment.BottomEnd)
+                .padding(24.dp)
+                .testTag("add_todo_fab"),
+            containerColor = MaterialTheme.colorScheme.primary
+        ) {
+            Icon(Icons.Default.Add, contentDescription = "Yeni Tapşırıq", tint = MaterialTheme.colorScheme.onPrimary)
+        }
+
+        if (showAddDialog) {
+            AlertDialog(
+                onDismissRequest = { showAddDialog = false },
+                title = { Text("Yeni Tapşırıq Əlavə Et") },
+                text = {
+                    Column {
+                        OutlinedTextField(
+                            value = todoTitle,
+                            onValueChange = { todoTitle = it },
+                            label = { Text("Tapşırıq adı") },
+                            modifier = Modifier.fillMaxWidth().testTag("todo_title_input")
+                        )
+                        Spacer(modifier = Modifier.height(8.dp))
+                        OutlinedTextField(
+                            value = todoDate,
+                            onValueChange = { todoDate = it },
+                            label = { Text("Tarix (YYYY-MM-DD)") },
+                            modifier = Modifier.fillMaxWidth().testTag("todo_date_input")
+                        )
+                        Spacer(modifier = Modifier.height(8.dp))
+                        OutlinedTextField(
+                            value = todoTime,
+                            onValueChange = { todoTime = it },
+                            label = { Text("Saat (HH:mm)") },
+                            modifier = Modifier.fillMaxWidth().testTag("todo_time_input")
+                        )
+                        Spacer(modifier = Modifier.height(8.dp))
+                        Text("Prioritet:", fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
+                            listOf("Aşağı", "Orta", "Yüksək").forEach { option ->
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    modifier = Modifier.clickable { priority = option }
+                                ) {
+                                    RadioButton(selected = priority == option, onClick = { priority = option })
+                                    Text(option, fontSize = 14.sp)
+                                }
+                            }
+                        }
+                    }
+                },
+                confirmButton = {
+                    Button(
+                        onClick = {
+                            if (todoTitle.isNotBlank()) {
+                                val d = if (todoDate.isBlank()) SimpleDateFormat("yyyy-MM-dd", Locale.getDefault()).format(Date()) else todoDate
+                                val t = if (todoTime.isBlank()) "12:00" else todoTime
+                                viewModel.addTodo(todoTitle, d, t, priority)
+                                todoTitle = ""
+                                todoDate = ""
+                                todoTime = ""
+                                priority = "Orta"
+                                showAddDialog = false
+                            }
+                        },
+                        modifier = Modifier.testTag("save_todo_button")
+                    ) {
+                        Text("Yadda saxla")
+                    }
+                },
+                dismissButton = {
+                    TextButton(onClick = { showAddDialog = false }) {
+                        Text("Ləğv et")
+                    }
+                }
+            )
+        }
+    }
+}
+
+// ==========================================
+// 4. VISION BOARD SCREEN (HƏDƏFLƏR & VISION BOARD)
+// ==========================================
+@Composable
+fun VisionBoardScreen(viewModel: AssistantViewModel) {
+    val goals by viewModel.currentGoals.collectAsState()
+    val activeYear by viewModel.currentGoalYear.collectAsState()
+    val years by viewModel.availableYears.collectAsState()
+    var showAddDialog by remember { mutableStateOf(false) }
+    var goalTitle by remember { mutableStateOf("") }
+    var goalCategoryPreset by remember { mutableStateOf("home_asset") }
+
+    Column(modifier = Modifier.fillMaxSize().padding(16.dp)) {
+        // Year filter / archiver
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text("Vision Board - $activeYear", fontWeight = FontWeight.Bold, fontSize = 20.sp)
+            Row {
+                IconButton(onClick = {
+                    viewModel.createNewVisionBoardYear(activeYear + 1)
+                }) {
+                    Icon(Icons.Default.ChevronRight, contentDescription = "Növbəti il")
+                }
+                TextButton(onClick = {
+                    viewModel.createNewVisionBoardYear(2026) // Reset
+                }) {
+                    Text("Sıfırla")
+                }
+            }
+        }
+
+        Spacer(modifier = Modifier.height(12.dp))
+
+        if (goals.isEmpty()) {
+            Box(modifier = Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+                Text("Bu il üçün hələ hədəf yoxdur.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        } else {
+            LazyVerticalGrid(
+                columns = GridCells.Fixed(2),
+                modifier = Modifier.weight(1f),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                items(goals) { goal ->
+                    val presetIcon = when (goal.imageUrl) {
+                        "home_asset" -> Icons.Default.Home
+                        "car_asset" -> Icons.Default.DirectionsCar
+                        "education_asset" -> Icons.Default.School
+                        "fitness_asset" -> Icons.Default.FitnessCenter
+                        else -> Icons.Default.Flight
+                    }
+
+                    val cardBgBrush = if (goal.isCompleted) {
+                        Brush.verticalGradient(listOf(Color(0xFF1B5E20), Color(0xFF2E7D32)))
+                    } else {
+                        Brush.verticalGradient(listOf(MaterialTheme.colorScheme.surfaceVariant, MaterialTheme.colorScheme.surfaceVariant))
+                    }
+
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .aspectRatio(1f)
+                            .clip(RoundedCornerShape(16.dp))
+                            .background(cardBgBrush)
+                            .clickable { viewModel.toggleGoalCompletion(goal) }
+                            .shadow(4.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.padding(12.dp)) {
+                            Icon(
+                                imageVector = presetIcon,
+                                contentDescription = null,
+                                modifier = Modifier.size(48.dp),
+                                tint = if (goal.isCompleted) Color.White else MaterialTheme.colorScheme.primary
+                            )
+                            Spacer(modifier = Modifier.height(10.dp))
+                            Text(
+                                text = goal.title,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 14.sp,
+                                textAlign = TextAlign.Center,
+                                color = if (goal.isCompleted) Color.White else MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            if (goal.isCompleted) {
+                                Spacer(modifier = Modifier.height(6.dp))
+                                Box(
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(4.dp))
+                                        .background(Color.White.copy(alpha = 0.2f))
+                                        .padding(horizontal = 8.dp, vertical = 2.dp)
+                                ) {
+                                    Text("Tamamlandı", color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        Spacer(modifier = Modifier.height(8.dp))
+
+        Button(
+            onClick = { showAddDialog = true },
+            modifier = Modifier.fillMaxWidth().testTag("add_goal_button")
+        ) {
+            Icon(Icons.Default.Add, contentDescription = null)
+            Spacer(modifier = Modifier.width(6.dp))
+            Text("Yeni Vizyon Hədəfi")
+        }
+
+        if (showAddDialog) {
+            AlertDialog(
+                onDismissRequest = { showAddDialog = false },
+                title = { Text("Yeni Hədəf Əlavə Et") },
+                text = {
+                    Column {
+                        OutlinedTextField(
+                            value = goalTitle,
+                            onValueChange = { goalTitle = it },
+                            label = { Text("Hədəfin adı") },
+                            modifier = Modifier.fillMaxWidth().testTag("goal_title_input")
+                        )
+                        Spacer(modifier = Modifier.height(8.dp))
+                        Text("Kateqoriya seç:", fontWeight = FontWeight.Bold)
+                        Spacer(modifier = Modifier.height(4.dp))
+                        val options = listOf(
+                            "Ev" to "home_asset",
+                            "Avtomobil" to "car_asset",
+                            "Təhsil" to "education_asset",
+                            "İdman" to "fitness_asset",
+                            "Səyahət" to "travel_asset"
+                        )
+                        options.forEach { (label, preset) ->
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier.fillMaxWidth().clickable { goalCategoryPreset = preset }.padding(vertical = 4.dp)
+                            ) {
+                                RadioButton(selected = goalCategoryPreset == preset, onClick = { goalCategoryPreset = preset })
+                                Text(label, fontSize = 15.sp)
+                            }
+                        }
+                    }
+                },
+                confirmButton = {
+                    Button(
+                        onClick = {
+                            if (goalTitle.isNotBlank()) {
+                                viewModel.addGoal(goalTitle, goalCategoryPreset, activeYear)
+                                goalTitle = ""
+                                showAddDialog = false
+                            }
+                        },
+                        modifier = Modifier.testTag("save_goal_button")
+                    ) {
+                        Text("Əlavə Et")
+                    }
+                },
+                dismissButton = {
+                    TextButton(onClick = { showAddDialog = false }) {
+                        Text("Ləğv et")
+                    }
+                }
+            )
+        }
+    }
+}
+
+private fun Modifier.size(size: androidx.compose.ui.unit.Dp) = this.size(size, size)
+
+// ==========================================
+// 5. CALENDAR SCREEN (TƏQVİM)
+// ==========================================
+@Composable
+fun CalendarScreen(viewModel: AssistantViewModel) {
+    val events by viewModel.allEvents.collectAsState()
+    var showAddDialog by remember { mutableStateOf(false) }
+    var eventTitle by remember { mutableStateOf("") }
+    var eventDesc by remember { mutableStateOf("") }
+    var eventDate by remember { mutableStateOf("") }
+    var eventTime by remember { mutableStateOf("") }
+
+    Box(modifier = Modifier.fillMaxSize()) {
+        Column(modifier = Modifier.fillMaxSize().padding(16.dp)) {
+            Text("Təqvim Hadisələri", fontWeight = FontWeight.Bold, fontSize = 20.sp)
+            Spacer(modifier = Modifier.height(12.dp))
+
+            if (events.isEmpty()) {
+                Box(modifier = Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+                    Text("Təqvimdə heç bir hadisə planlaşdırılmayıb.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            } else {
+                LazyColumn(modifier = Modifier.weight(1f)) {
+                    items(events) { event ->
+                        Card(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(vertical = 6.dp),
+                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
+                        ) {
+                            Column(modifier = Modifier.padding(16.dp)) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text(event.title, fontWeight = FontWeight.Bold, fontSize = 16.sp)
+                                    IconButton(onClick = { viewModel.deleteEvent(event) }) {
+                                        Icon(Icons.Default.Delete, contentDescription = "Sil", tint = MaterialTheme.colorScheme.error)
+                                    }
+                                }
+                                Text(event.description, fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.8f))
+                                Spacer(modifier = Modifier.height(8.dp))
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Icon(Icons.Default.CalendarToday, contentDescription = null, modifier = Modifier.size(14.dp), tint = MaterialTheme.colorScheme.primary)
+                                    Spacer(modifier = Modifier.width(4.dp))
+                                    Text("${event.eventDate}  |  ${event.eventTime}", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        FloatingActionButton(
+            onClick = { showAddDialog = true },
+            modifier = Modifier
+                .align(Alignment.BottomEnd)
+                .padding(24.dp)
+                .testTag("add_event_fab"),
+            containerColor = MaterialTheme.colorScheme.primary
+        ) {
+            Icon(Icons.Default.Add, contentDescription = "Hadisə Əlavə Et", tint = MaterialTheme.colorScheme.onPrimary)
+        }
+
+        if (showAddDialog) {
+            AlertDialog(
+                onDismissRequest = { showAddDialog = false },
+                title = { Text("Yeni Hadisə Əlavə Et") },
+                text = {
+                    Column {
+                        OutlinedTextField(
+                            value = eventTitle,
+                            onValueChange = { eventTitle = it },
+                            label = { Text("Hadisənin adı") },
+                            modifier = Modifier.fillMaxWidth().testTag("event_title_input")
+                        )
+                        Spacer(modifier = Modifier.height(8.dp))
+                        OutlinedTextField(
+                            value = eventDesc,
+                            onValueChange = { eventDesc = it },
+                            label = { Text("Təsvir") },
+                            modifier = Modifier.fillMaxWidth().testTag("event_desc_input")
+                        )
+                        Spacer(modifier = Modifier.height(8.dp))
+                        OutlinedTextField(
+                            value = eventDate,
+                            onValueChange = { eventDate = it },
+                            label = { Text("Tarix (YYYY-MM-DD)") },
+                            modifier = Modifier.fillMaxWidth().testTag("event_date_input")
+                        )
+                        Spacer(modifier = Modifier.height(8.dp))
+                        OutlinedTextField(
+                            value = eventTime,
+                            onValueChange = { eventTime = it },
+                            label = { Text("Saat (HH:mm)") },
+                            modifier = Modifier.fillMaxWidth().testTag("event_time_input")
+                        )
+                    }
+                },
+                confirmButton = {
+                    Button(
+                        onClick = {
+                            if (eventTitle.isNotBlank()) {
+                                val d = if (eventDate.isBlank()) SimpleDateFormat("yyyy-MM-dd", Locale.getDefault()).format(Date()) else eventDate
+                                val t = if (eventTime.isBlank()) "12:00" else eventTime
+                                viewModel.addEvent(eventTitle, eventDesc, d, t)
+                                eventTitle = ""
+                                eventDesc = ""
+                                eventDate = ""
+                                eventTime = ""
+                                showAddDialog = false
+                            }
+                        },
+                        modifier = Modifier.testTag("save_event_button")
+                    ) {
+                        Text("Sinxronizə Et")
+                    }
+                },
+                dismissButton = {
+                    TextButton(onClick = { showAddDialog = false }) {
+                        Text("Ləğv et")
+                    }
+                }
+            )
+        }
+    }
+}
+
+// ==========================================
+// 6. BUDGET SCREEN (GƏLİR VƏ XƏRC İDARƏETMƏSİ)
+// ==========================================
+@Composable
+fun BudgetScreen(viewModel: AssistantViewModel) {
+    val transactions by viewModel.allTransactions.collectAsState()
+    val income by viewModel.totalIncome.collectAsState()
+    val expense by viewModel.totalExpense.collectAsState()
+    var showAddDialog by remember { mutableStateOf(false) }
+
+    var transAmount by remember { mutableStateOf("") }
+    var transType by remember { mutableStateOf("Xərc") }
+    var transCategory by remember { mutableStateOf("Qida") }
+    var transDesc by remember { mutableStateOf("") }
+
+    Column(modifier = Modifier.fillMaxSize().padding(16.dp)) {
+        // Finance Summary
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Card(
+                modifier = Modifier.weight(1f),
+                colors = CardDefaults.cardColors(containerColor = Color(0xFF1B5E20))
+            ) {
+                Column(modifier = Modifier.padding(12.dp)) {
+                    Text("Gəlir", color = Color.White.copy(alpha = 0.8f), fontSize = 12.sp)
+                    Text("+ ₼${String.format(Locale.US, "%.2f", income)}", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 16.sp)
+                }
+            }
+            Card(
+                modifier = Modifier.weight(1f),
+                colors = CardDefaults.cardColors(containerColor = Color(0xFFB71C1C))
+            ) {
+                Column(modifier = Modifier.padding(12.dp)) {
+                    Text("Xərc", color = Color.White.copy(alpha = 0.8f), fontSize = 12.sp)
+                    Text("- ₼${String.format(Locale.US, "%.2f", expense)}", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 16.sp)
+                }
+            }
+        }
+
+        Spacer(modifier = Modifier.height(10.dp))
+
+        val balance = income - expense
+        val balanceColor = if (balance >= 0) Color(0xFF00E676) else Color(0xFFFF1744)
+
+        Card(
+            modifier = Modifier.fillMaxWidth(),
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
+        ) {
+            Row(
+                modifier = Modifier.padding(16.dp).fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text("Ümumi Balans", fontWeight = FontWeight.Bold)
+                Text("₼${String.format(Locale.US, "%.2f", balance)}", color = balanceColor, fontWeight = FontWeight.Bold, fontSize = 20.sp)
+            }
+        }
+
+        Spacer(modifier = Modifier.height(16.dp))
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text("Əməliyyat Tarixçəsi", fontWeight = FontWeight.Bold, fontSize = 16.sp)
+            TextButton(onClick = { showAddDialog = true }, modifier = Modifier.testTag("add_transaction_button")) {
+                Icon(Icons.Default.Add, contentDescription = null)
+                Text("Əlavə Et")
+            }
+        }
+
+        if (transactions.isEmpty()) {
+            Box(modifier = Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+                Text("Hələ ki heç bir maliyyə əməliyyatı yoxdur.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        } else {
+            LazyColumn(modifier = Modifier.weight(1f)) {
+                items(transactions) { trans ->
+                    val amtColor = if (trans.type == "Gəlir") Color(0xFF00E676) else Color(0xFFFF1744)
+                    val prefix = if (trans.type == "Gəlir") "+" else "-"
+
+                    Card(
+                        modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f))
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(12.dp).fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column {
+                                Text(trans.description.ifBlank { trans.category }, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                                Text("${trans.category} • ${trans.date}", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f))
+                            }
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text("$prefix ₼${trans.amount}", color = amtColor, fontWeight = FontWeight.Bold, fontSize = 16.sp)
+                                Spacer(modifier = Modifier.width(6.dp))
+                                IconButton(onClick = { viewModel.deleteTransaction(trans) }) {
+                                    Icon(Icons.Default.Delete, contentDescription = "Sil", tint = MaterialTheme.colorScheme.error)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        if (showAddDialog) {
+            AlertDialog(
+                onDismissRequest = { showAddDialog = false },
+                title = { Text("Yeni Əməliyyat") },
+                text = {
+                    Column {
+                        OutlinedTextField(
+                            value = transAmount,
+                            onValueChange = { transAmount = it },
+                            label = { Text("Məbləğ (₼)") },
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                            modifier = Modifier.fillMaxWidth().testTag("trans_amount_input")
+                        )
+                        Spacer(modifier = Modifier.height(8.dp))
+                        OutlinedTextField(
+                            value = transDesc,
+                            onValueChange = { transDesc = it },
+                            label = { Text("Açıqlama") },
+                            modifier = Modifier.fillMaxWidth().testTag("trans_desc_input")
+                        )
+                        Spacer(modifier = Modifier.height(8.dp))
+                        Text("Növü:")
+                        Row(modifier = Modifier.fillMaxWidth()) {
+                            listOf("Gəlir", "Xərc").forEach { option ->
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    modifier = Modifier.weight(1f).clickable { transType = option }
+                                ) {
+                                    RadioButton(selected = transType == option, onClick = { transType = option })
+                                    Text(option)
+                                }
+                            }
+                        }
+                    }
+                },
+                confirmButton = {
+                    Button(
+                        onClick = {
+                            val amt = transAmount.toDoubleOrNull()
+                            if (amt != null && amt > 0) {
+                                val todayStr = SimpleDateFormat("yyyy-MM-dd", Locale.getDefault()).format(Date())
+                                viewModel.addTransaction(transType, amt, transCategory, transDesc, todayStr)
+                                transAmount = ""
+                                transDesc = ""
+                                showAddDialog = false
+                            }
+                        },
+                        modifier = Modifier.testTag("save_trans_button")
+                    ) {
+                        Text("Yadda saxla")
+                    }
+                },
+                dismissButton = {
+                    TextButton(onClick = { showAddDialog = false }) {
+                        Text("Ləğv et")
+                    }
+                }
+            )
+        }
+    }
+}
+
+// ==========================================
+// 7. JOURNAL SCREEN (GÜNDƏLİK/AJANDA BÖLMƏSİ)
+// ==========================================
+@Composable
+fun JournalScreen(viewModel: AssistantViewModel) {
+    val journals by viewModel.allJournals.collectAsState()
+    var entryText by remember { mutableStateOf("") }
+    var selectedMood by remember { mutableStateOf("Sakit") }
+    val todayDateStr = SimpleDateFormat("yyyy-MM-dd", Locale.getDefault()).format(Date())
+
+    Column(modifier = Modifier.fillMaxSize().padding(16.dp)) {
+        Text("Şəxsi Gündəlik", fontWeight = FontWeight.Bold, fontSize = 20.sp)
+        Spacer(modifier = Modifier.height(8.dp))
+
+        // Diary active prompt card
+        Card(
+            modifier = Modifier.fillMaxWidth(),
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer)
+        ) {
+            Column(modifier = Modifier.padding(16.dp)) {
+                Text("Bugün necə hiss edirsiniz?", fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onPrimaryContainer)
+                Spacer(modifier = Modifier.height(8.dp))
+                
+                // Mood selection
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    val moods = listOf("Şən" to "😊", "Sakit" to "😐", "Məyus" to "😢", "Yorğun" to "😫")
+                    moods.forEach { (label, emoji) ->
+                        val borderMod = if (selectedMood == label) {
+                            Modifier.border(2.dp, MaterialTheme.colorScheme.primary, RoundedCornerShape(8.dp))
+                        } else Modifier
+                        
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            modifier = Modifier
+                                .weight(1f)
+                                .then(borderMod)
+                                .clickable { selectedMood = label }
+                                .padding(6.dp)
+                        ) {
+                            Text(emoji, fontSize = 24.sp)
+                            Text(label, fontSize = 12.sp, color = MaterialTheme.colorScheme.onPrimaryContainer)
+                        }
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(10.dp))
+
+                OutlinedTextField(
+                    value = entryText,
+                    onValueChange = { entryText = it },
+                    placeholder = { Text("Gününüz haqqında ən azı bir cümlə yazın...") },
+                    modifier = Modifier.fillMaxWidth().height(80.dp).testTag("journal_input"),
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedContainerColor = MaterialTheme.colorScheme.surface,
+                        unfocusedContainerColor = MaterialTheme.colorScheme.surface
+                    )
+                )
+
+                Spacer(modifier = Modifier.height(8.dp))
+
+                Button(
+                    onClick = {
+                        if (entryText.isNotBlank()) {
+                            viewModel.addJournalEntry(todayDateStr, entryText, null, selectedMood)
+                            entryText = ""
+                        }
+                    },
+                    modifier = Modifier.align(Alignment.End).testTag("save_journal_button")
+                ) {
+                    Text("Gündəliyi Saxla")
+                }
+            }
+        }
+
+        Spacer(modifier = Modifier.height(16.dp))
+
+        Text("Əvvəlki Qeydlər", fontWeight = FontWeight.Bold, fontSize = 16.sp)
+        Spacer(modifier = Modifier.height(6.dp))
+
+        if (journals.isEmpty()) {
+            Box(modifier = Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+                Text("Keçmiş qeydlər mövcud deyil.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        } else {
+            LazyColumn(modifier = Modifier.weight(1f)) {
+                items(journals) { journal ->
+                    val emoji = when (journal.mood) {
+                        "Şən" -> "😊"
+                        "Sakit" -> "😐"
+                        "Məyus" -> "😢"
+                        "Yorğun" -> "😫"
+                        else -> "😐"
+                    }
+
+                    Card(
+                        modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
+                    ) {
+                        Row(modifier = Modifier.padding(14.dp).fillMaxWidth()) {
+                            Text(emoji, fontSize = 32.sp)
+                            Spacer(modifier = Modifier.width(12.dp))
+                            Column {
+                                Text(journal.date, fontWeight = FontWeight.Bold, fontSize = 13.sp, color = MaterialTheme.colorScheme.primary)
+                                Text(journal.entryText, fontSize = 15.sp)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+// ==========================================
+// 8. TEACHER SCREEN (MÜƏLLİM BÖLMƏSİ)
+// ==========================================
+@Composable
+fun TeacherScreen(viewModel: AssistantViewModel) {
+    val teacherState by viewModel.teacherState.collectAsState()
+    var editTime by remember { mutableStateOf("") }
+    var chatInput by remember { mutableStateOf("") }
+    val scope = rememberCoroutineScope()
+    
+    val chatHistory = remember {
+        mutableStateListOf(
+            ChatMessage(text = "Hello! I am your AI English Teacher. Let's practice English. How was your day? (Write in English, or ask me for a daily lesson plan)", isUser = false)
+        )
+    }
+
+    Column(modifier = Modifier.fillMaxSize().padding(16.dp)) {
+        Card(
+            modifier = Modifier.fillMaxWidth(),
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
+        ) {
+            Column(modifier = Modifier.padding(16.dp)) {
+                Text("İngilis dili öyrənmə dərsləri", fontWeight = FontWeight.Bold, fontSize = 16.sp)
+                Spacer(modifier = Modifier.height(4.dp))
+                Text("Hər gün saat ${String.format(Locale.US, "%02d:%02d", teacherState.lessonHour, teacherState.lessonMinute)}-də dərslərə başlamaq üçün xatırlatma gələcək.", fontSize = 13.sp)
+                
+                Spacer(modifier = Modifier.height(10.dp))
+                
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    OutlinedTextField(
+                        value = editTime,
+                        onValueChange = { editTime = it },
+                        placeholder = { Text("15:00") },
+                        label = { Text("Saat (HH:mm)") },
+                        modifier = Modifier.weight(1f).height(60.dp).testTag("teacher_time_input")
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Button(
+                        onClick = {
+                            val parts = editTime.split(":")
+                            if (parts.size == 2) {
+                                val h = parts[0].toIntOrNull()
+                                val m = parts[1].toIntOrNull()
+                                if (h != null && m != null && h in 0..23 && m in 0..59) {
+                                    viewModel.rescheduleLesson(h, m)
+                                    editTime = ""
+                                }
+                            }
+                        },
+                        modifier = Modifier.height(50.dp).testTag("teacher_save_time_button")
+                    ) {
+                        Text("Dəyiş")
+                    }
+                }
+            }
+        }
+
+        Spacer(modifier = Modifier.height(16.dp))
+        Text("Müəllim ilə söhbət", fontWeight = FontWeight.Bold, fontSize = 16.sp)
+        Spacer(modifier = Modifier.height(6.dp))
+
+        LazyColumn(modifier = Modifier.weight(1f).fillMaxWidth()) {
+            items(chatHistory) { msg ->
+                ChatBubble(msg)
+            }
+        }
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            OutlinedTextField(
+                value = chatInput,
+                onValueChange = { chatInput = it },
+                placeholder = { Text("Write here in English...") },
+                modifier = Modifier.weight(1f).testTag("teacher_chat_input")
+            )
+            Spacer(modifier = Modifier.width(8.dp))
+            IconButton(
+                onClick = {
+                    if (chatInput.isNotBlank()) {
+                        chatHistory.add(ChatMessage(text = chatInput, isUser = true))
+                        val userPrompt = chatInput
+                        chatInput = ""
+                        
+                        // Let Gemini reply as English Teacher in Azerbaijani or English
+                        scope.launch(Dispatchers.IO) {
+                            val prompt = "İstifadəçi ingilis dili öyrənir. Sən onun şəxsi ingilis dili müəllimisən. İstifadəçinin bu cümləsinə ingilis dilində cavab ver, səhvləri varsa düzəlt və sonda sadə dildə Azərbaycan dilində izahat ver: \"$userPrompt\""
+                            val reply = com.example.api.GeminiClient.getAiResponse(prompt)
+                            scope.launch(Dispatchers.Main) {
+                                chatHistory.add(ChatMessage(text = reply, isUser = false))
+                            }
+                        }
+                    }
+                },
+                modifier = Modifier.testTag("teacher_send_button")
+            ) {
+                Icon(Icons.Default.Send, contentDescription = "Göndər", tint = MaterialTheme.colorScheme.primary)
+            }
+        }
+    }
+}
