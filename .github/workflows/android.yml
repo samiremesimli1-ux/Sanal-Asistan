@@ -6,19 +6,33 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      
+
       - name: set up JDK 17
         uses: actions/setup-java@v4
         with:
           java-version: '17'
           distribution: 'temurin'
+
+      - name: Find and Build Android Project
+        run: |
+          # Projenin gradlew dosyasını nerede olursa olsun bulup o klasöre geçiyoruz
+          GRADLEW_PATH=$(find . -name "gradlew" -print -quit)
+          if [ -z "$GRADLEW_PATH" ]; then
+            echo "HATA: Projede gradlew dosyası bulunamadı!"
+            exit 1
+           Organizer
+          fi
+          PROJECT_DIR=$(dirname "$GRADLEW_PATH")
+          cd "$PROJECT_DIR"
           
-      - name: Grant execute permission for gradlew
-        run: chmod +x gradlew
-        
-      - name: Build APK
-        run: ./gradlew assembleDebug
-        
+          # İzinleri verip APK'yı derliyoruz
+          chmod +x gradlew
+          ./gradlew assembleDebug
+          
+          # Çıkan APK dosyasını GitHub'ın bulabileceği ana dizine kopyalıyoruz
+          mkdir -p ../../app/build/outputs/apk/debug/
+          cp app/build/outputs/apk/debug/app-debug.apk ../../app/build/outputs/apk/debug/ || cp build/app/outputs/flutter-apk/app-debug.apk ../../app/build/outputs/apk/debug/ || true
+
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
